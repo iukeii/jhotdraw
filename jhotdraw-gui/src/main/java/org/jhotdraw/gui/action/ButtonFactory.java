@@ -44,6 +44,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.Action;
@@ -970,48 +971,20 @@ public class ButtonFactory {
       Map<AttributeKey<?>, Object> defaultAttributes,
       Shape colorShape,
       java.util.List<Disposable> dsp) {
-    final JPopupButton popupButton = new JPopupButton();
+    JPopupButton popupButton = new JPopupButton();
     popupButton.setPopupAlpha(1f);
     if (defaultAttributes == null) {
       defaultAttributes = new HashMap<>();
     }
     popupButton.setColumnCount(columnCount, false);
-    boolean hasNullColor = false;
-    for (ColorIcon swatch : swatches) {
-      AttributeAction a;
-      HashMap<AttributeKey<?>, Object> attributes = new HashMap<>(defaultAttributes);
-      if (swatch != null) {
-        Color swatchColor = swatch.getColor();
-        attributes.put(attributeKey, swatchColor);
-        if (swatchColor == null || swatchColor.getAlpha() == 0) {
-          hasNullColor = true;
-        }
-        popupButton.add(
-            a = new AttributeAction(
-                editor, attributes, labels.getToolTipTextProperty(labelKey), swatch));
-        a.putValue(Action.SHORT_DESCRIPTION, swatch.getName());
-        a.setUpdateEnabledState(false);
-        dsp.add(a);
-      } else {
-        popupButton.add(new JPanel());
-      }
-    }
-    // No color
-    if (!hasNullColor) {
-      AttributeAction a;
-      HashMap<AttributeKey<?>, Object> attributes = new HashMap<>(defaultAttributes);
-      attributes.put(attributeKey, null);
-      popupButton.add(
-          a = new AttributeAction(
-              editor,
-              attributes,
-              labels.getToolTipTextProperty("attribute.color.noColor"),
-              new ColorIcon(null, labels.getToolTipTextProperty("attribute.color.noColor"))));
-      a.putValue(
-          Action.SHORT_DESCRIPTION, labels.getToolTipTextProperty("attribute.color.noColor"));
-      a.setUpdateEnabledState(false);
-      dsp.add(a);
-    }
+    addColorSwatches(popupButton, swatches, attributeKey, defaultAttributes, labelKey, labels,
+        (attributes, tooltip, swatch, description) -> {
+          AttributeAction action = new AttributeAction(editor, attributes, tooltip, swatch);
+          popupButton.add(action);
+          action.putValue(Action.SHORT_DESCRIPTION, description.get());
+          action.setUpdateEnabledState(false);
+          dsp.add(action);
+        });
     // Color chooser
     ImageIcon chooserIcon = new ImageIcon(Images.createImage(
         ButtonFactory.class, "/org/jhotdraw/draw/action/images/attribute.color.colorChooser.png"));
@@ -1258,48 +1231,20 @@ public class ButtonFactory {
       Map<AttributeKey<?>, Object> defaultAttributes,
       Shape colorShape,
       java.util.List<Disposable> dsp) {
-    final JPopupButton popupButton = new JPopupButton();
+    JPopupButton popupButton = new JPopupButton();
     popupButton.setPopupAlpha(1f);
     if (defaultAttributes == null) {
       defaultAttributes = new HashMap<>();
     }
     popupButton.setColumnCount(columnCount, false);
-    boolean hasNullColor = false;
-    for (ColorIcon swatch : swatches) {
-      DrawingAttributeAction a;
-      HashMap<AttributeKey<?>, Object> attributes = new HashMap<>(defaultAttributes);
-      if (swatch != null) {
-        Color swatchColor = swatch.getColor();
-        attributes.put(attributeKey, swatchColor);
-        if (swatchColor == null || swatchColor.getAlpha() == 0) {
-          hasNullColor = true;
-        }
-        popupButton.add(
-            a = new DrawingAttributeAction(
-                editor, attributes, labels.getToolTipTextProperty(labelKey), swatch));
-        dsp.add(a);
-        a.putValue(Action.SHORT_DESCRIPTION, swatch.getName());
-        a.setUpdateEnabledState(false);
-      } else {
-        popupButton.add(new JPanel());
-      }
-    }
-    // No color
-    if (!hasNullColor) {
-      DrawingAttributeAction a;
-      HashMap<AttributeKey<?>, Object> attributes = new HashMap<>(defaultAttributes);
-      attributes.put(attributeKey, null);
-      popupButton.add(
-          a = new DrawingAttributeAction(
-              editor,
-              attributes,
-              labels.getToolTipTextProperty("attribute.color.noColor"),
-              new ColorIcon(null, labels.getToolTipTextProperty("attribute.color.noColor"))));
-      dsp.add(a);
-      a.putValue(
-          Action.SHORT_DESCRIPTION, labels.getToolTipTextProperty("attribute.color.noColor"));
-      a.setUpdateEnabledState(false);
-    }
+    addColorSwatches(popupButton, swatches, attributeKey, defaultAttributes, labelKey, labels,
+        (attributes, tooltip, swatch, description) -> {
+          DrawingAttributeAction action = new DrawingAttributeAction(editor, attributes, tooltip, swatch);
+          popupButton.add(action);
+          dsp.add(action);
+          action.putValue(Action.SHORT_DESCRIPTION, description.get());
+          action.setUpdateEnabledState(false);
+        });
     // Color chooser
     ImageIcon chooserIcon = new ImageIcon(Images.createImage(
         ButtonFactory.class, "/org/jhotdraw/draw/action/images/attribute.color.colorChooser.png"));
@@ -1323,6 +1268,39 @@ public class ButtonFactory {
       dsp.add(new SelectionComponentRepainter(editor, popupButton));
     }
     return popupButton;
+  }
+
+  @FunctionalInterface
+  private interface SwatchAdder {
+    void add(Map<AttributeKey<?>, Object> attributes, String tooltip, ColorIcon swatch,
+        Supplier<String> description);
+  }
+
+  private static void addColorSwatches(JPopupButton popupButton, List<ColorIcon> swatches,
+      AttributeKey<Color> colorKey, Map<AttributeKey<?>, Object> defaults, String labelKey,
+      ResourceBundleUtil labels, SwatchAdder add) {
+    boolean hasNullColor = false;
+    for (ColorIcon swatch : swatches) {
+      Map<AttributeKey<?>, Object> attributes = new HashMap<>(defaults);
+      if (swatch == null) {
+        popupButton.add(new JPanel());
+      } else {
+        Color color = swatch.getColor();
+        attributes.put(colorKey, color);
+        if (color == null || color.getAlpha() == 0) {
+          hasNullColor = true;
+        }
+        add.add(attributes, labels.getToolTipTextProperty(labelKey), swatch, swatch::getName);
+      }
+    }
+    if (!hasNullColor) {
+      Map<AttributeKey<?>, Object> attributes = new HashMap<>(defaults);
+      String noColorKey = "attribute.color.noColor";
+      attributes.put(colorKey, null);
+      add.add(attributes, labels.getToolTipTextProperty(noColorKey),
+          new ColorIcon(null, labels.getToolTipTextProperty(noColorKey)),
+          () -> labels.getToolTipTextProperty(noColorKey));
+    }
   }
 
   public static JPopupButton createDrawingColorChooserButton(
