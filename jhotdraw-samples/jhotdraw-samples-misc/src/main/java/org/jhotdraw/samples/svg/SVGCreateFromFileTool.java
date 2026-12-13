@@ -80,117 +80,113 @@ public class SVGCreateFromFileTool extends CreationTool {
   @Override
   public void activate(DrawingEditor editor) {
     super.activate(editor);
-    final DrawingView v = getView();
-    if (v == null) {
+    DrawingView view = getView();
+    if (view == null) {
       return;
     }
-    final File file;
-    if (useFileDialog) {
-      getFileDialog().setVisible(true);
-      if (getFileDialog().getFile() != null) {
-        file = new File(getFileDialog().getDirectory(), getFileDialog().getFile());
-      } else {
-        file = null;
-      }
-    } else {
-      if (getFileChooser().showOpenDialog(v.getComponent()) == JFileChooser.APPROVE_OPTION) {
-        file = getFileChooser().getSelectedFile();
-      } else {
-        file = null;
-      }
-    }
-    if (file != null) {
-      if (file.getName().toLowerCase().endsWith(".svg")
-          || file.getName().toLowerCase().endsWith(".svgz")) {
-        prototype = groupPrototype.clone();
-        new SwingWorker<Drawing, Drawing>() {
-          @Override
-          protected Drawing doInBackground() throws Exception {
-            Drawing drawing = new DefaultDrawing();
-            InputFormat in = (file.getName().toLowerCase().endsWith(".svg"))
-                ? new SVGInputFormat()
-                : new SVGZInputFormat();
-            in.read(file.toURI(), drawing);
-            return drawing;
-          }
-
-          @Override
-          protected void done() {
-            try {
-              Drawing drawing = get();
-              CompositeFigure parent;
-              if (createdFigure == null) {
-                parent = (CompositeFigure) prototype;
-                for (Figure f : drawing.getChildren()) {
-                  parent.basicAdd(f);
-                }
-              } else {
-                parent = (CompositeFigure) createdFigure;
-                parent.willChange();
-                for (Figure f : drawing.getChildren()) {
-                  parent.add(f);
-                }
-                parent.changed();
-              }
-            } catch (InterruptedException | ExecutionException ex) {
-              Logger.getLogger(SVGCreateFromFileTool.class.getName()).log(Level.SEVERE, null, ex);
-              failed(ex);
-            }
-          }
-
-          protected void failed(Throwable t) {
-            JOptionPane.showMessageDialog(
-                v.getComponent(), t.getMessage(), null, JOptionPane.ERROR_MESSAGE);
-            getDrawing().remove(createdFigure);
-            fireToolDone();
-          }
-        }.execute();
-      } else {
-        prototype = imagePrototype;
-        final ImageHolderFigure loaderFigure = ((ImageHolderFigure) prototype.clone());
-        new SwingWorker() {
-          @Override
-          protected Object doInBackground() throws Exception {
-            loaderFigure.loadImage(file);
-            return null;
-          }
-
-          @Override
-          protected void done() {
-            try {
-              get();
-              try {
-                if (createdFigure == null) {
-                  ((ImageHolderFigure) prototype)
-                      .setImage(loaderFigure.getImageData(), loaderFigure.getBufferedImage());
-                } else {
-                  ((ImageHolderFigure) createdFigure)
-                      .setImage(loaderFigure.getImageData(), loaderFigure.getBufferedImage());
-                }
-              } catch (IOException ex) {
-                JOptionPane.showMessageDialog(
-                    v.getComponent(), ex.getMessage(), null, JOptionPane.ERROR_MESSAGE);
-              }
-            } catch (InterruptedException | ExecutionException ex) {
-              Logger.getLogger(SVGCreateFromFileTool.class.getName()).log(Level.SEVERE, null, ex);
-              failed(ex);
-            }
-          }
-
-          protected void failed(Throwable t) {
-            JOptionPane.showMessageDialog(
-                v.getComponent(), t.getMessage(), null, JOptionPane.ERROR_MESSAGE);
-            getDrawing().remove(createdFigure);
-            fireToolDone();
-          }
-        }.execute();
-      }
-    } else {
-      // getDrawing().remove(createdFigure);
+    File file = chooseFile(view);
+    if (file == null) {
       if (isToolDoneAfterCreation()) {
         fireToolDone();
       }
+      return;
     }
+    String fileName = file.getName().toLowerCase();
+    boolean svg = fileName.endsWith(".svg");
+    if (svg || fileName.endsWith(".svgz")) {
+      loadSvg(file, view, svg);
+    } else {
+      loadImage(file, view);
+    }
+  }
+
+  private File chooseFile(DrawingView view) {
+    if (useFileDialog) {
+      FileDialog dialog = getFileDialog();
+      dialog.setVisible(true);
+      String fileName = dialog.getFile();
+      return fileName == null ? null : new File(dialog.getDirectory(), fileName);
+    }
+    JFileChooser chooser = getFileChooser();
+    return chooser.showOpenDialog(view.getComponent()) == JFileChooser.APPROVE_OPTION
+        ? chooser.getSelectedFile()
+        : null;
+  }
+
+  private void loadSvg(File file, DrawingView view, boolean plainSvg) {
+    prototype = groupPrototype.clone();
+    new SwingWorker<Drawing, Void>() {
+      @Override
+      protected Drawing doInBackground() throws Exception {
+        Drawing drawing = new DefaultDrawing();
+        InputFormat input = plainSvg ? new SVGInputFormat() : new SVGZInputFormat();
+        input.read(file.toURI(), drawing);
+        return drawing;
+      }
+
+      @Override
+      protected void done() {
+        try {
+          addSvgFigures(get());
+        } catch (InterruptedException | ExecutionException ex) {
+          handleLoadFailure(view, ex);
+        }
+      }
+    }.execute();
+  }
+
+  private void addSvgFigures(Drawing drawing) {
+    if (createdFigure == null) {
+      CompositeFigure parent = (CompositeFigure) prototype;
+      for (Figure figure : drawing.getChildren()) {
+        parent.basicAdd(figure);
+      }
+    } else {
+      CompositeFigure parent = (CompositeFigure) createdFigure;
+      parent.willChange();
+      for (Figure figure : drawing.getChildren()) {
+        parent.add(figure);
+      }
+      parent.changed();
+    }
+  }
+
+  private void loadImage(File file, DrawingView view) {
+    prototype = imagePrototype;
+    ImageHolderFigure loaderFigure = (ImageHolderFigure) prototype.clone();
+    new SwingWorker<Void, Void>() {
+      @Override
+      protected Void doInBackground() throws Exception {
+        loaderFigure.loadImage(file);
+        return null;
+      }
+
+      @Override
+      protected void done() {
+        try {
+          get();
+          ImageHolderFigure target = (ImageHolderFigure)
+              (createdFigure == null ? prototype : createdFigure);
+          target.setImage(loaderFigure.getImageData(), loaderFigure.getBufferedImage());
+        } catch (IOException ex) {
+          showLoadError(view, ex);
+        } catch (InterruptedException | ExecutionException ex) {
+          handleLoadFailure(view, ex);
+        }
+      }
+    }.execute();
+  }
+
+  private void handleLoadFailure(DrawingView view, Exception failure) {
+    Logger.getLogger(SVGCreateFromFileTool.class.getName()).log(Level.SEVERE, null, failure);
+    showLoadError(view, failure);
+    getDrawing().remove(createdFigure);
+    fireToolDone();
+  }
+
+  private void showLoadError(DrawingView view, Throwable failure) {
+    JOptionPane.showMessageDialog(
+        view.getComponent(), failure.getMessage(), null, JOptionPane.ERROR_MESSAGE);
   }
 
   @Override

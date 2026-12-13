@@ -190,32 +190,18 @@ public class GridConstrainer extends AbstractConstrainer {
   @Override
   public Point2D.Double translatePoint(
       Point2D.Double p, TranslationDirection dir, Figure... figure) {
-    Point2D.Double p0 = constrainPoint((Point2D.Double) p.clone(), figure);
-    switch (dir) {
-      case NORTH:
-      case NORTH_WEST:
-      case NORTH_EAST:
-        p.y = p0.y - height;
-        break;
-      case SOUTH:
-      case SOUTH_WEST:
-      case SOUTH_EAST:
-        p.y = p0.y + height;
-        break;
-    }
-    switch (dir) {
-      case WEST:
-      case NORTH_WEST:
-      case SOUTH_WEST:
-        p.x = p0.x - width;
-        break;
-      case EAST:
-      case NORTH_EAST:
-      case SOUTH_EAST:
-        p.x = p0.x + width;
-        break;
-    }
+    Point2D.Double snapped = constrainPoint((Point2D.Double) p.clone(), figure);
+    p.y = translateAxis(p.y, snapped.y, height, dir.verticalStep());
+    p.x = translateAxis(p.x, snapped.x, width, dir.horizontalStep());
     return p;
+  }
+
+  private static double translateAxis(double original, double snapped, double spacing, int step) {
+    return switch (step) {
+      case -1 -> snapped - spacing;
+      case 1 -> snapped + spacing;
+      default -> original;
+    };
   }
 
   @Override

@@ -19,14 +19,30 @@ import java.awt.geom.Point2D;
  * @see Constrainer
  */
 public enum TranslationDirection {
-  NORTH,
-  WEST,
-  SOUTH,
-  EAST,
-  NORTH_WEST,
-  SOUTH_WEST,
-  NORTH_EAST,
-  SOUTH_EAST;
+  NORTH(0, -1),
+  WEST(-1, 0),
+  SOUTH(0, 1),
+  EAST(1, 0),
+  NORTH_WEST(-1, -1),
+  SOUTH_WEST(-1, 1),
+  NORTH_EAST(1, -1),
+  SOUTH_EAST(1, 1);
+
+  private final int horizontalStep;
+  private final int verticalStep;
+
+  TranslationDirection(int horizontalStep, int verticalStep) {
+    this.horizontalStep = horizontalStep;
+    this.verticalStep = verticalStep;
+  }
+
+  int horizontalStep() {
+    return horizontalStep;
+  }
+
+  int verticalStep() {
+    return verticalStep;
+  }
 
   /**
    * Returns the direction from the provided start point to the end point. Returns null, if both
